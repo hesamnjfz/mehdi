@@ -1,72 +1,128 @@
 
-const API_URL = "http://127.0.0.1:8000/api";
+// ==========================================
+// CafeConnect V2 - Dashboard JavaScript
+// ==========================================
 
-// Check API
+// API Configuration
+const API_URL = (
+    window.CAFECONNECT_API_URL ||
+    "http://127.0.0.1:8000/api"
+).replace(/\/+$/, "");
+
+
+// ==========================================
+// Helper Functions
+// ==========================================
+
+async function apiRequest(endpoint, options = {}) {
+    const response = await fetch(`${API_URL}${endpoint}`, {
+        ...options,
+        headers: {
+            "Content-Type": "application/json",
+            ...(options.headers || {})
+        }
+    });
+
+    let result = {};
+
+    try {
+        result = await response.json();
+    } catch {
+        result = {};
+    }
+
+    if (!response.ok) {
+        throw new Error(
+            result.detail || result.message || "خطا در ارتباط با سرور"
+        );
+    }
+
+    return result;
+}
+
+
+// ==========================================
+// Check API Status
+// ==========================================
+
 async function checkAPI() {
     const status = document.getElementById("api-status");
     const botStatus = document.getElementById("bot-status");
 
     try {
-        const response = await fetch(`${API_URL}/health`);
+        await apiRequest("/health");
 
-        if (!response.ok) throw new Error("API Error");
+        if (status) {
+            status.textContent = "متصل";
+            status.style.color = "green";
+        }
 
-        status.textContent = "متصل";
-        status.style.color = "green";
-
-        botStatus.textContent = "در حال اجرا";
-        botStatus.style.color = "green";
+        // سلامت API به معنی روشن بودن ربات نیست.
+        if (botStatus) {
+            botStatus.textContent = "وضعیت نامشخص";
+            botStatus.style.color = "orange";
+        }
 
     } catch (error) {
-        status.textContent = "قطع";
-        status.style.color = "red";
+        if (status) {
+            status.textContent = "قطع";
+            status.style.color = "red";
+        }
 
-        botStatus.textContent = "وضعیت نامشخص";
-        console.error(error);
+        if (botStatus) {
+            botStatus.textContent = "وضعیت نامشخص";
+            botStatus.style.color = "orange";
+        }
+
+        console.error("API connection error:", error);
     }
 }
 
-// User statistics
+
+// ==========================================
+// User Statistics
+// ==========================================
+
 async function loadUserStats() {
     try {
-        const response = await fetch(`${API_URL}/users/stats`);
-
-        if (!response.ok) throw new Error("User stats error");
-
-        const stats = await response.json();
+        const stats = await apiRequest("/users/stats");
 
         document.getElementById("total-users").textContent =
-            stats.total_users;
+            stats.total_users ?? 0;
 
         document.getElementById("active-users").textContent =
-            stats.active_users;
+            stats.active_users ?? 0;
 
     } catch (error) {
-        console.error(error);
+        console.error("User stats error:", error);
     }
 }
 
-// Cafe statistics
+
+// ==========================================
+// Cafe Statistics
+// ==========================================
+
 async function loadCafeStats() {
     try {
-        const response = await fetch(`${API_URL}/cafes/stats`);
-
-        if (!response.ok) throw new Error("Cafe stats error");
-
-        const stats = await response.json();
+        const stats = await apiRequest("/cafes/stats");
 
         document.getElementById("total-cafes").textContent =
-            stats.total_cafes;
+            stats.total_cafes ?? 0;
 
         document.getElementById("active-cafes").textContent =
-            stats.active_cafes;
+            stats.active_cafes ?? 0;
 
     } catch (error) {
-        console.error(error);
+        console.error("Cafe stats error:", error);
     }
 }
 
-// Register new cafe
+
+// ==========================================
+// Create New Cafe
+// ==========================================
+
 async function createCafe(event) {
     event.preventDefault();
 
@@ -75,7 +131,9 @@ async function createCafe(event) {
     const phone = document.getElementById("cafe-phone").value.trim();
 
     const message = document.getElementById("form-message");
-    const submitButton = event.target.querySelector("button[type='submit']");
+    const submitButton = event.target.querySelector(
+        "button[type='submit']"
+    );
 
     if (name.length < 2) {
         message.textContent = "نام کافه باید حداقل ۲ حرف باشد.";
@@ -87,31 +145,24 @@ async function createCafe(event) {
     submitButton.textContent = "در حال ثبت...";
 
     try {
-        const response = await fetch(`${API_URL}/cafes/`, {
+        await apiRequest("/cafes/", {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
             body: JSON.stringify({
-                name: name,
+                name,
                 address: address || null,
                 phone: phone || null
             })
         });
-
-        const result = await response.json();
-
-        if (!response.ok) {
-            throw new Error(result.detail || "ثبت کافه ناموفق بود");
-        }
 
         message.textContent = "کافه با موفقیت ثبت شد! ☕";
         message.style.color = "green";
 
         document.getElementById("cafe-form").reset();
 
-        await loadCafes();
-        await loadCafeStats();
+        await Promise.all([
+            loadCafes(),
+            loadCafeStats()
+        ]);
 
     } catch (error) {
         message.textContent = error.message;
@@ -124,36 +175,36 @@ async function createCafe(event) {
     }
 }
 
-// Change cafe status
+
+// ==========================================
+// Change Cafe Status
+// ==========================================
+
 async function toggleCafeStatus(cafeId, currentStatus) {
     try {
-        const response = await fetch(
-            `${API_URL}/cafes/${cafeId}/status`,
-            {
-                method: "PATCH",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    is_active: !currentStatus
-                })
-            }
-        );
+        await apiRequest(`/cafes/${cafeId}/status`, {
+            method: "PATCH",
+            body: JSON.stringify({
+                is_active: !currentStatus
+            })
+        });
 
-        if (!response.ok) {
-            throw new Error("Status update failed");
-        }
-
-        await loadCafes();
-        await loadCafeStats();
+        await Promise.all([
+            loadCafes(),
+            loadCafeStats()
+        ]);
 
     } catch (error) {
-        alert("تغییر وضعیت کافه انجام نشد");
+        alert(error.message || "تغییر وضعیت کافه انجام نشد");
         console.error(error);
     }
 }
 
-// Edit cafe
+
+// ==========================================
+// Edit Cafe
+// ==========================================
+
 async function editCafe(cafe) {
     const name = prompt("نام جدید کافه:", cafe.name);
 
@@ -179,31 +230,21 @@ async function editCafe(cafe) {
     if (phone === null) return;
 
     try {
-        const response = await fetch(
-            `${API_URL}/cafes/${cafe.id}`,
-            {
-                method: "PUT",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    name: name.trim(),
-                    address: address.trim() || null,
-                    phone: phone.trim() || null
-                })
-            }
-        );
-
-        const result = await response.json();
-
-        if (!response.ok) {
-            throw new Error(result.detail || "ویرایش ناموفق بود");
-        }
+        await apiRequest(`/cafes/${cafe.id}`, {
+            method: "PUT",
+            body: JSON.stringify({
+                name: name.trim(),
+                address: address.trim() || null,
+                phone: phone.trim() || null
+            })
+        });
 
         alert("اطلاعات کافه با موفقیت ویرایش شد! ☕");
 
-        await loadCafes();
-        await loadCafeStats();
+        await Promise.all([
+            loadCafes(),
+            loadCafeStats()
+        ]);
 
     } catch (error) {
         alert(error.message);
@@ -211,22 +252,22 @@ async function editCafe(cafe) {
     }
 }
 
-// Load cafes
+
+// ==========================================
+// Load Cafes
+// ==========================================
+
 async function loadCafes() {
     const tableBody = document.getElementById("cafes-list");
 
+    if (!tableBody) return;
+
     try {
-        const response = await fetch(`${API_URL}/cafes/`);
-
-        if (!response.ok) {
-            throw new Error("Cafe list error");
-        }
-
-        const cafes = await response.json();
+        const cafes = await apiRequest("/cafes/");
 
         tableBody.replaceChildren();
 
-        if (cafes.length === 0) {
+        if (!Array.isArray(cafes) || cafes.length === 0) {
             const row = document.createElement("tr");
             const cell = document.createElement("td");
 
@@ -260,7 +301,7 @@ async function loadCafes() {
 
             const actionCell = document.createElement("td");
 
-            // Edit button
+            // Edit Button
             const editButton = document.createElement("button");
 
             editButton.textContent = "ویرایش";
@@ -272,7 +313,7 @@ async function loadCafes() {
                 editCafe(cafe);
             });
 
-            // Status button
+            // Status Button
             const statusButton = document.createElement("button");
 
             statusButton.textContent = cafe.is_active
@@ -306,19 +347,26 @@ async function loadCafes() {
         row.appendChild(cell);
         tableBody.appendChild(row);
 
-        console.error(error);
+        console.error("Cafe loading error:", error);
     }
 }
 
-// Start dashboard
+
+// ==========================================
+// Start Dashboard
+// ==========================================
+
 document.addEventListener("DOMContentLoaded", () => {
+
     checkAPI();
     loadUserStats();
     loadCafeStats();
     loadCafes();
 
-    document.getElementById("cafe-form").addEventListener(
-        "submit",
-        createCafe
-    );
+    const cafeForm = document.getElementById("cafe-form");
+
+    if (cafeForm) {
+        cafeForm.addEventListener("submit", createCafe);
+    }
+
 });
