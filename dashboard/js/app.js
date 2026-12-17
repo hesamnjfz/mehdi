@@ -6,7 +6,7 @@
 // API Configuration
 const API_URL = (
     window.CAFECONNECT_API_URL ||
-    "http://127.0.0.1:8000/api"
+    (window.location.hostname.endsWith(".vercel.app") ? "" : "http://127.0.0.1:8000/api")
 ).replace(/\/+$/, "");
 
 
@@ -357,6 +357,20 @@ async function loadCafes() {
 // ==========================================
 
 document.addEventListener("DOMContentLoaded", () => {
+
+    if (!API_URL) {
+        document.getElementById("api-status").textContent = "نسخهٔ نمایشی، بدون اتصال به سرور";
+        document.getElementById("bot-status").textContent = "نامشخص";
+        for (const id of ["total-users", "active-users", "total-cafes", "active-cafes"]) {
+            document.getElementById(id).textContent = "—";
+        }
+        document.querySelector("#cafes-list td").textContent = "نمایش کافه‌ها به اتصال به سرور نیاز دارد.";
+        document.getElementById("form-message").textContent = "ثبت کافه در نسخهٔ نمایشی غیرفعال است.";
+        for (const control of document.getElementById("cafe-form").elements) {
+            control.disabled = true;
+        }
+        return;
+    }
 
     checkAPI();
     loadUserStats();

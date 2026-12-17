@@ -6,6 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.db import get_db
 from database.models import Cafe
+from core.security import get_current_admin
+
 
 router = APIRouter()
 
@@ -26,7 +28,7 @@ class CafeStatusUpdate(BaseModel):
     is_active: bool
 
 
-# Get all cafes
+# Get all cafes (Public)
 @router.get("/")
 async def get_cafes(
     db: AsyncSession = Depends(get_db)
@@ -49,7 +51,7 @@ async def get_cafes(
     ]
 
 
-# Cafe statistics
+# Cafe statistics (Public)
 @router.get("/stats")
 async def get_cafe_stats(
     db: AsyncSession = Depends(get_db)
@@ -70,10 +72,11 @@ async def get_cafe_stats(
     }
 
 
-# Create cafe
+# Create cafe (Admin only)
 @router.post("/")
 async def create_cafe(
     cafe_data: CafeCreate,
+    admin: str = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
     new_cafe = Cafe(
@@ -93,11 +96,12 @@ async def create_cafe(
     }
 
 
-# Edit cafe information
+# Edit cafe information (Admin only)
 @router.put("/{cafe_id}")
 async def update_cafe(
     cafe_id: int,
     cafe_data: CafeUpdate,
+    admin: str = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
     result = await db.execute(
@@ -128,11 +132,12 @@ async def update_cafe(
     }
 
 
-# Activate / Deactivate cafe
+# Activate / Deactivate cafe (Admin only)
 @router.patch("/{cafe_id}/status")
 async def update_cafe_status(
     cafe_id: int,
     status_data: CafeStatusUpdate,
+    admin: str = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ):
     result = await db.execute(
@@ -156,4 +161,32 @@ async def update_cafe_status(
         "message": "Cafe status updated successfully",
         "cafe_id": cafe.id,
         "is_active": cafe.is_active
+    }
+
+
+# Delete cafe (Admin only)
+@router.delete("/{cafe_id}")
+async def delete_cafe(
+    cafe_id: int,
+    admin: str = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db)
+):
+    result = await db.execute(
+        select(Cafe).where(Cafe.id == cafe_id)
+    )
+
+    cafe = result.scalar_one_or_none()
+
+    if cafe is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Cafe not found"
+        )
+
+    await db.delete(cafe)
+    await db.commit()
+
+    return {
+        "message": "Cafe deleted successfully",
+        "cafe_id": cafe_id
     }
